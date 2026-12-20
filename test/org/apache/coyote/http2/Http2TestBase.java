@@ -1016,6 +1016,8 @@ public abstract class Http2TestBase extends TomcatBaseTest {
 
     class TestOutput implements Output, HeaderEmitter {
 
+        private HpackDecoder hpackDecoder;
+
         private StringBuffer trace = new StringBuffer();
         private String lastStreamId = "0";
         private ConnectionSettingsRemote remoteSettings = new ConnectionSettingsRemote("-1");
@@ -1030,7 +1032,12 @@ public abstract class Http2TestBase extends TomcatBaseTest {
 
         @Override
         public HpackDecoder getHpackDecoder() {
-            return new HpackDecoder(remoteSettings.getHeaderTableSize());
+            // The parser obtains the decoder once and headersStart() sets the
+            // emitter on it so the same instance must be returned every time
+            if (hpackDecoder == null) {
+                hpackDecoder = new HpackDecoder(remoteSettings.getHeaderTableSize());
+            }
+            return hpackDecoder;
         }
 
 
@@ -1072,10 +1079,10 @@ public abstract class Http2TestBase extends TomcatBaseTest {
 
 
         @Override
-        public HeaderEmitter headersStart(int streamId, boolean headersEndStream) {
+        public void headersStart(int streamId, boolean headersEndStream) {
             lastStreamId = Integer.toString(streamId);
             trace.append(lastStreamId + "-HeadersStart\n");
-            return this;
+            getHpackDecoder().setHeaderEmitter(this);
         }
 
         @Override
