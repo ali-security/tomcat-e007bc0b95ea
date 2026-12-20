@@ -1,0 +1,48 @@
+# Build-and-pack only: the test suite runs on Travis (.travis.yml, one job per connector).
+name: seal-build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # JDK 8 like the release build: a JDK 11 javac orders constant pools differently.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+          cache-dependency-path: build.properties.default
+      - name: Cache Tomcat build dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/tomcat-build-libs
+          key: tomcat-build-libs-${{ runner.os }}-${{ hashFiles('build.properties.default') }}
+      - name: Install Ant 1.10.9
+        run: |
+          # archive.apache.org is sometimes slow enough to reset a single long transfer, so resume and retry
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            curl -fsSL -C - --connect-timeout 30 -o "$RUNNER_TEMP/apache-ant-1.10.9-bin.tar.gz" https://archive.apache.org/dist/ant/binaries/apache-ant-1.10.9-bin.tar.gz && break
+            echo "Ant download attempt $attempt failed, retrying"
+            sleep 10
+          done
+          tar xzf "$RUNNER_TEMP/apache-ant-1.10.9-bin.tar.gz" -C "$RUNNER_TEMP"
+          echo "ANT_HOME=$RUNNER_TEMP/apache-ant-1.10.9" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/apache-ant-1.10.9/bin" >> "$GITHUB_PATH"
+      - name: Build embed jars
+        run: |
+          java -version
+          ant -version
+          # year/today/tstamp reproduce the release build's timestamp (ServerInfo.properties server.built, LICENSE year)
+          ant -noinput -Dyear=2021 "-Dtoday=Jun 28 2021" -Dtstamp=08:46:44 package embed-jars
+          mkdir -p dist
+          cp output/embed/tomcat-embed-core.jar dist/tomcat-embed-core-9.0.50.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tomcat-embed-core
+          path: dist/tomcat-embed-core-9.0.50.jar
+          if-no-files-found: error

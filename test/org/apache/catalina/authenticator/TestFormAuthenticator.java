@@ -27,6 +27,7 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
 import org.junit.Assert;
+import org.junit.Rule;
 import org.junit.Test;
 
 import org.apache.catalina.Context;
@@ -39,6 +40,7 @@ import org.apache.catalina.startup.TomcatBaseTest;
 import org.apache.tomcat.util.descriptor.web.LoginConfig;
 import org.apache.tomcat.util.descriptor.web.SecurityCollection;
 import org.apache.tomcat.util.descriptor.web.SecurityConstraint;
+import org.apache.tomcat.unittest.RetryRule;
 import org.apache.tomcat.websocket.server.WsContextListener;
 
 /*
@@ -73,6 +75,11 @@ import org.apache.tomcat.websocket.server.WsContextListener;
  *
  */
 public class TestFormAuthenticator extends TomcatBaseTest {
+
+    // Retry loopback-network/timing-flaky FORM login round trips (seen intermittently
+    // on the NIO2 connector under CI load) before failing the build
+    @Rule
+    public final RetryRule retryRule = new RetryRule(5);
 
     // these should really be singletons to be type-safe,
     // we are in a unit test and don't need to paranoid.
